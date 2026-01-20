@@ -90,34 +90,44 @@ class ProductController extends Controller
     }
 
     // Get products by category id (including description)
-    public function getProductByCate($cateId)
-    {
-        $category = Category::find($cateId);
-        if (!$category) {
-            return response()->json([
-                'message' => 'Category not found'
-            ], 404);
-        }
-
-        // Include 'description' in select
-        $products = $category->products()->get(['id', 'name', 'description', 'price', 'image', 'is_featured', 'category_id']);
-        $products = $products->map(function ($product) {
-            return [
-                'id' => $product->id,
-                'name' => $product->name,
-                'description' => $product->description, // Now included
-                'price' => $product->price,
-                'image' => $product->image ? asset('storage/' . $product->image) : null,
-                'is_featured' => $product->is_featured, // Standardized key
-            ];
-        });
-
+    public function getProductByCate(Request $request, $cateId)
+{
+    $category = Category::find($cateId);
+    if (!$category) {
         return response()->json([
-            'success' => true,
-            'category' => $category->name,
-            'products' => $products
-        ], 200);
+            'message' => 'Category not found'
+        ], 404);
     }
+
+    // Get per page from request (default to 10)
+    $perPage = $request->get('per_page', 10);
+
+    // Paginate the products query with select
+    $paginator = $category->products()
+        ->select(['id', 'name', 'description', 'price', 'image', 'is_featured', 'category_id'])
+        ->paginate($perPage);
+
+    // Map the paginated collection to the desired format
+    $products = $paginator->getCollection()->map(function ($product) {
+        return [
+            'id' => $product->id,
+            'name' => $product->name,
+            'description' => $product->description,
+            'price' => $product->price,
+            'image' => $product->image ? asset('storage/' . $product->image) : null,
+            'is_featured' => $product->is_featured,
+        ];
+    });
+
+    // Update the paginator's collection with the mapped items
+    $paginator->setCollection($products);
+
+    return response()->json([
+        'success' => true,
+        'category' => $category->name,
+        'products' => $paginator,  // This includes pagination metadata (current_page, last_page, etc.)
+    ], 200);
+}
 
     public function search(Request $request)
     {
